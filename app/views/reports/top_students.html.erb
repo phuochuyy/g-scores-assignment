@@ -1,100 +1,42 @@
+<% content_for :title, "Top 10 Group A students – G-Scores" %>
+
 <div class="row justify-content-center">
   <div class="col-lg-10">
-    <!-- Header -->
     <div class="text-center mb-4">
-      <h2 class="text-primary">Top 10 học sinh khối A</h2>
-      <p class="text-muted">Danh sách học sinh có điểm trung bình khối A cao nhất (Toán, Vật lý, Hóa học)</p>
+      <h1 class="h2 text-primary">Top 10 Group A students</h1>
+      <p class="text-muted">Students with the highest Group A average (Math, Physics, Chemistry)</p>
     </div>
 
-    <!-- Top Students List -->
     <div class="card shadow">
       <div class="card-header bg-success text-white">
-        <h4 class="mb-0">🏆 Bảng xếp hạng</h4>
+        <h2 class="h4 mb-0"><i class="bi bi-trophy" aria-hidden="true"></i> Leaderboard</h2>
       </div>
       <div class="card-body p-0">
         <% if @top_students.any? %>
           <div class="table-responsive">
-            <table class="table table-hover mb-0">
+            <table class="table table-hover align-middle mb-0">
               <thead class="table-light">
                 <tr>
-                  <th width="10%">Hạng</th>
-                  <th width="15%">Số báo danh</th>
-                  <th width="15%">Điểm TB khối A</th>
-                  <th width="15%">Toán</th>
-                  <th width="15%">Vật lý</th>
-                  <th width="15%">Hóa học</th>
-                  <th width="15%">Hành động</th>
+                  <th scope="col">Rank</th>
+                  <th scope="col">Registration number</th>
+                  <th scope="col">Group A average</th>
+                  <% Student::GROUP_A_SUBJECTS.each do |subject| %>
+                    <th scope="col"><%= subject_name(subject) %></th>
+                  <% end %>
+                  <th scope="col"><span class="visually-hidden">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
-                <% @top_students.each_with_index do |student, index| %>
+                <% medals = { 1 => "🥇", 2 => "🥈", 3 => "🥉" } %>
+                <% @top_students.each.with_index(1) do |student, rank| %>
                   <tr>
-                    <td>
-                      <% case index + 1
-                         when 1 %>
-                        <span class="badge bg-warning text-dark fs-6">🥇 1</span>
-                      <% when 2 %>
-                        <span class="badge bg-secondary fs-6">🥈 2</span>
-                      <% when 3 %>
-                        <span class="badge bg-warning fs-6">🥉 3</span>
-                      <% else %>
-                        <span class="badge bg-primary fs-6"><%= index + 1 %></span>
-                      <% end %>
-                    </td>
-                    <td>
-                      <strong><%= student.sbd %></strong>
-                    </td>
-                    <td>
-                      <span class="badge bg-success fs-6">
-                        <%= student.group_a_average.round(2) %>
-                      </span>
-                    </td>
-                    <td>
-                      <% if student.toan.present? %>
-                        <span class="badge bg-<%= case student.score_level('toan')
-                                                 when 'excellent' then 'success'
-                                                 when 'good' then 'primary'
-                                                 when 'average' then 'warning'
-                                                 when 'poor' then 'danger'
-                                                 end %>">
-                          <%= student.toan %>
-                        </span>
-                      <% else %>
-                        <span class="text-muted">-</span>
-                      <% end %>
-                    </td>
-                    <td>
-                      <% if student.vat_li.present? %>
-                        <span class="badge bg-<%= case student.score_level('vat_li')
-                                                 when 'excellent' then 'success'
-                                                 when 'good' then 'primary'
-                                                 when 'average' then 'warning'
-                                                 when 'poor' then 'danger'
-                                                 end %>">
-                          <%= student.vat_li %>
-                        </span>
-                      <% else %>
-                        <span class="text-muted">-</span>
-                      <% end %>
-                    </td>
-                    <td>
-                      <% if student.hoa_hoc.present? %>
-                        <span class="badge bg-<%= case student.score_level('hoa_hoc')
-                                                 when 'excellent' then 'success'
-                                                 when 'good' then 'primary'
-                                                 when 'average' then 'warning'
-                                                 when 'poor' then 'danger'
-                                                 end %>">
-                          <%= student.hoa_hoc %>
-                        </span>
-                      <% else %>
-                        <span class="text-muted">-</span>
-                      <% end %>
-                    </td>
-                    <td>
-                      <%= link_to "Xem chi tiết", student_path(student.sbd), 
-                          class: "btn btn-sm btn-outline-primary" %>
-                    </td>
+                    <td><span class="badge bg-light text-dark fs-6"><%= medals[rank] %> <%= rank %></span></td>
+                    <td><strong><%= student.registration_number %></strong></td>
+                    <td><span class="badge bg-success fs-6"><%= format_score(student.group_a_average) %></span></td>
+                    <% Student::GROUP_A_SUBJECTS.each do |subject| %>
+                      <td><%= score_badge(student, subject) %></td>
+                    <% end %>
+                    <td><%= link_to "Details", student_path(student.registration_number), class: "btn btn-sm btn-outline-primary" %></td>
                   </tr>
                 <% end %>
               </tbody>
@@ -102,49 +44,36 @@
           </div>
         <% else %>
           <div class="text-center py-5">
-            <h5 class="text-muted">Không có dữ liệu học sinh khối A</h5>
-            <p class="text-muted">Vui lòng kiểm tra lại dữ liệu import</p>
+            <h3 class="h5 text-muted">No Group A data available</h3>
+            <p class="text-muted mb-0">Please check that the dataset has been imported.</p>
           </div>
         <% end %>
       </div>
     </div>
 
-    <!-- Statistics Summary -->
     <% if @top_students.any? %>
+      <% averages = @top_students.map(&:group_a_average) %>
       <div class="row mt-4">
-        <div class="col-md-4">
-          <div class="card text-center">
-            <div class="card-body">
-              <h5 class="card-title text-primary">Điểm cao nhất</h5>
-              <h3 class="text-success"><%= @top_students.first.group_a_average.round(2) %></h3>
+        <% [
+             [ "Highest average", format_score(averages.max), "text-success" ],
+             [ "Mean of top 10", format_score((averages.sum / averages.size).round(2)), "text-info" ],
+             [ "Students listed", averages.size, "text-warning" ]
+           ].each do |title, value, color| %>
+          <div class="col-md-4 mb-3">
+            <div class="card text-center">
+              <div class="card-body">
+                <h3 class="h5 card-title text-primary"><%= title %></h3>
+                <p class="h3 mb-0 <%= color %>"><%= value %></p>
+              </div>
             </div>
           </div>
-        </div>
-        <div class="col-md-4">
-          <div class="card text-center">
-            <div class="card-body">
-              <h5 class="card-title text-primary">Điểm trung bình</h5>
-              <h3 class="text-info">
-                <%= (@top_students.sum(&:group_a_average) / @top_students.size).round(2) %>
-              </h3>
-            </div>
-          </div>
-        </div>
-        <div class="col-md-4">
-          <div class="card text-center">
-            <div class="card-body">
-              <h5 class="card-title text-primary">Tổng số học sinh</h5>
-              <h3 class="text-warning"><%= @top_students.size %></h3>
-            </div>
-          </div>
-        </div>
+        <% end %>
       </div>
     <% end %>
 
-    <!-- Actions -->
     <div class="text-center mt-4">
-      <%= link_to "Trang chủ", root_path, class: "btn btn-primary me-2" %>
-      <%= link_to "Xem thống kê", reports_statistics_path, class: "btn btn-outline-primary" %>
+      <%= link_to "Home", root_path, class: "btn btn-primary me-2" %>
+      <%= link_to "View statistics", reports_statistics_path, class: "btn btn-outline-primary" %>
     </div>
   </div>
 </div>

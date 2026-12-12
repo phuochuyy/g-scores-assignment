@@ -1,46 +1,26 @@
 class StudentsController < ApplicationController
-  def show
-    sbd = params[:sbd]&.strip
+  def search
+    registration_number = params[:registration_number].to_s.strip
 
-    # Validate SBD format first
-    unless valid_sbd_format?(sbd)
-      flash[:alert] = "Số báo danh không hợp lệ"
-      redirect_to root_path
-      return
-    end
-
-    @student = Student.find_by_sbd(sbd)
-
-    if @student
-      render :show
+    if registration_number.blank?
+      redirect_to root_path, alert: "Please enter a registration number."
+    elsif !Student.valid_registration_number?(registration_number)
+      redirect_to root_path, alert: "The registration number must be exactly 8 digits."
     else
-      flash[:alert] = "Không tìm thấy học sinh với số báo danh: #{sbd}"
-      redirect_to root_path
+      redirect_to student_path(registration_number)
     end
   end
 
-  def search
-    @sbd = params[:sbd]&.strip
+  def show
+    registration_number = params[:registration_number].to_s.strip
 
-    # Validate SBD format
-    if @sbd.blank?
-      flash[:alert] = "Vui lòng nhập số báo danh"
-      redirect_to root_path
-      return
+    unless Student.valid_registration_number?(registration_number)
+      return redirect_to root_path, alert: "Invalid registration number."
     end
 
-    unless valid_sbd_format?(@sbd)
-      flash[:alert] = "Số báo danh phải có đúng 8 chữ số"
-      redirect_to root_path
-      return
-    end
+    @student = Student.find_by(registration_number:)
+    return if @student
 
-    # Check if student exists
-    if Student.exists?(sbd: @sbd)
-      redirect_to student_path(@sbd)
-    else
-      flash[:alert] = "Không tìm thấy học sinh với số báo danh: #{@sbd}"
-      redirect_to root_path
-    end
+    redirect_to root_path, alert: "No student found with registration number #{registration_number}."
   end
 end

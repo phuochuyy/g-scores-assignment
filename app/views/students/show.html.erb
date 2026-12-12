@@ -1,42 +1,31 @@
+<% content_for :title, "Scores for #{@student.registration_number} – G-Scores" %>
+
 <div class="row justify-content-center">
   <div class="col-lg-10">
-    <!-- Header -->
     <div class="text-center mb-4">
-      <h2 class="text-primary">Kết quả tra cứu điểm thi</h2>
-      <p class="text-muted">Số báo danh: <strong><%= @student.sbd %></strong></p>
+      <h1 class="h2 text-primary">Exam results</h1>
+      <p class="text-muted">Registration number: <strong><%= @student.registration_number %></strong></p>
     </div>
 
-    <!-- Student Scores Card -->
     <div class="card shadow mb-4">
       <div class="card-header bg-primary text-white">
-        <h4 class="mb-0">Điểm thi các môn</h4>
+        <h2 class="h4 mb-0">Subject scores</h2>
       </div>
       <div class="card-body">
         <div class="row">
           <% Student::SUBJECTS.each do |subject| %>
-            <% score = @student.send(subject) %>
+            <% score = @student.score_for(subject) %>
             <div class="col-md-4 col-lg-3 mb-3">
               <div class="card h-100">
                 <div class="card-body text-center">
-                  <h6 class="card-title text-muted"><%= subject_name(subject) %></h6>
-                  <% if score.present? %>
-                    <h3 class="text-primary mb-2"><%= score %></h3>
-                    <span class="badge <%= case @student.score_level(subject)
-                                         when 'excellent' then 'bg-success'
-                                         when 'good' then 'bg-primary' 
-                                         when 'average' then 'bg-warning'
-                                         when 'poor' then 'bg-danger'
-                                         end %>">
-                      <%= case @student.score_level(subject)
-                          when 'excellent' then 'Xuất sắc'
-                          when 'good' then 'Khá'
-                          when 'average' then 'Trung bình'
-                          when 'poor' then 'Yếu'
-                          end %>
-                    </span>
+                  <h3 class="h6 card-title text-muted"><%= subject_name(subject) %></h3>
+                  <% if score %>
+                    <p class="h3 text-primary mb-2"><%= format_score(score) %></p>
+                    <% level = @student.score_level(subject) %>
+                    <span class="badge <%= level_badge_class(level) %>"><%= level_label(level, short: true) %></span>
                   <% else %>
-                    <h3 class="text-muted mb-2">-</h3>
-                    <span class="badge bg-secondary">Không thi</span>
+                    <p class="h3 text-muted mb-2">—</p>
+                    <span class="badge bg-secondary">Not taken</span>
                   <% end %>
                 </div>
               </div>
@@ -46,40 +35,37 @@
       </div>
     </div>
 
-    <!-- Group A Average -->
-    <% if @student.has_group_a_scores? %>
+    <% if (average = @student.group_a_average) %>
       <div class="card shadow mb-4">
         <div class="card-header bg-success text-white">
-          <h4 class="mb-0">Điểm trung bình khối A</h4>
+          <h2 class="h4 mb-0">Group A average</h2>
         </div>
         <div class="card-body text-center">
-          <h2 class="text-success mb-3"><%= @student.group_a_average.round(2) %></h2>
-          <p class="text-muted">Tính từ các môn: Toán, Vật lý, Hóa học</p>
+          <p class="h2 text-success mb-3"><%= format_score(average) %></p>
+          <p class="text-muted mb-0">Calculated from Math, Physics and Chemistry</p>
         </div>
       </div>
     <% end %>
 
-    <!-- Additional Info -->
     <div class="card shadow">
       <div class="card-header">
-        <h4 class="mb-0">Thông tin bổ sung</h4>
+        <h2 class="h4 mb-0">Additional information</h2>
       </div>
       <div class="card-body">
         <div class="row">
           <div class="col-md-6">
-            <p><strong>Mã ngoại ngữ:</strong> <%= @student.ma_ngoai_ngu.present? ? @student.ma_ngoai_ngu : 'Không có' %></p>
+            <p class="mb-md-0"><strong>Foreign language code:</strong> <%= @student.foreign_language_code.presence || "None" %></p>
           </div>
           <div class="col-md-6">
-            <p><strong>Số môn thi:</strong> <%= Student::SUBJECTS.count { |subject| @student.send(subject).present? } %></p>
+            <p class="mb-0"><strong>Subjects taken:</strong> <%= @student.subjects_taken_count %></p>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Actions -->
     <div class="text-center mt-4">
-      <%= link_to "Tra cứu khác", root_path, class: "btn btn-primary me-2" %>
-      <%= link_to "Xem thống kê", reports_statistics_path, class: "btn btn-outline-primary" %>
+      <%= link_to "New search", root_path, class: "btn btn-primary me-2" %>
+      <%= link_to "View statistics", reports_statistics_path, class: "btn btn-outline-primary" %>
     </div>
   </div>
 </div>
