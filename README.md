@@ -1,91 +1,157 @@
 # G-Scores
 
-Ứng dụng web tra cứu điểm thi THPT Quốc gia 2024 được xây dựng bằng Ruby on Rails.
+A Ruby on Rails web application for looking up and analysing the results of Vietnam's 2024 National High School Graduation Exam.
 
-## Tính năng
+## Features
 
-- Tra cứu điểm thi theo số báo danh
-- Thống kê điểm thi với biểu đồ
-- Top 10 học sinh khối A
-- API RESTful
+- Look up a candidate's scores by their 8-digit registration number
+- Score distribution statistics per subject, in four levels, with interactive charts
+- Top 10 Group A students (Math, Physics, Chemistry)
+- JSON API
 
-## Tech Stack
+## Tech stack
 
-- Ruby on Rails 8.0.3
+- Ruby 3.4.13, Ruby on Rails 8.1
 - PostgreSQL 15
-- Bootstrap 5.3.0
-- Chart.js
+- Hotwire (Turbo + Stimulus) with import maps
+- Bootstrap 5.3, Chart.js 4
+- Solid Cache / Solid Queue / Solid Cable
+- Alba for JSON serialization
+- RSpec, FactoryBot, Shoulda Matchers
 - Docker
 
-## Cài đặt
+## Getting started
 
-### Yêu cầu
-- Docker & Docker Compose
-- Git
+### With Docker Compose
 
-### Chạy dự án
-
-1. Clone repository
 ```bash
-git clone <repository-url>
-cd g-scores
+docker compose up -d --build      # starts PostgreSQL and the app, runs db:prepare
+docker compose exec web bin/rails "scores:import[db/data/diem_thi_thpt_2024.csv]"
 ```
 
-2. Chạy với Docker
+The app is available at http://localhost:3001. Override ports with `WEB_PORT` and `DB_PORT` if they are taken.
+
+### Without Docker
+
+Requirements: Ruby 3.4.13 and a running PostgreSQL server.
+
 ```bash
-docker compose up -d
-docker compose exec web rails db:migrate
-docker compose exec web rails db:seed
+bundle install
+export DATABASE_HOST=localhost DATABASE_PORT=5432 DATABASE_USERNAME=postgres DATABASE_PASSWORD=password
+bin/rails db:prepare
+bin/rails "scores:import[db/data/diem_thi_thpt_2024.csv]"
+bin/rails server
 ```
 
-3. Truy cập ứng dụng
-- Web: http://localhost:3001
-- API: http://localhost:3001/api/v1/
+### Configuration
 
-## Sử dụng
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DATABASE_HOST` | `localhost` | PostgreSQL host |
+| `DATABASE_PORT` | `5432` | PostgreSQL port |
+| `DATABASE_USERNAME` | `postgres` | PostgreSQL user |
+| `DATABASE_PASSWORD` | `password` | PostgreSQL password |
+| `DATABASE_URL` | – | Production primary database URL (overrides the above) |
+| `CSV_PATH` | `db/data/diem_thi_thpt_2024.csv` | Default dataset path for `db:seed` / `scores:import` |
 
-### Tra cứu điểm
-- Truy cập http://localhost:3001
-- Nhập số báo danh 8 chữ số
-- Xem kết quả điểm thi
+## Dataset
 
-### Thống kê
-- Truy cập http://localhost:3001/reports/statistics
-- Click vào các môn học để xem biểu đồ
+The full dataset (about 1 million rows) is not committed. Download the 2024 exam score CSV and place it at `db/data/diem_thi_thpt_2024.csv`, which is git-ignored.
 
-### Top học sinh
-- Truy cập http://localhost:3001/reports/top_students
-- Xem danh sách top 10 học sinh khối A
+The importer accepts the dataset's original Vietnamese headers (`sbd, toan, ngu_van, ngoai_ngu, vat_li, hoa_hoc, sinh_hoc, lich_su, dia_li, gdcd, ma_ngoai_ngu`) as well as the English column names used by the app. It:
+
+- inserts rows in batches with `upsert_all`, so re-running an import is safe;
+- skips rows with an invalid registration number or a score outside 0–10;
+- clears the cached statistics when it finishes.
+
+```bash
+bin/rails "scores:import[path/to/file.csv]"   # or: CSV_PATH=... bin/rails db:seed
+```
+
+## Score levels
+
+| Level | Score |
+| --- | --- |
+| Excellent | ≥ 8 |
+| Good | 6 – < 8 |
+| Average | 4 – < 6 |
+| Poor | < 4 |
 
 ## API
 
-- `GET /api/v1/students/:sbd` - Thông tin học sinh
-- `GET /api/v1/reports/statistics` - Thống kê điểm thi
-- `GET /api/v1/reports/top_students` - Top 10 khối A
+| Endpoint | Description |
+| --- | --- |
+| `GET /api/v1/students/:registration_number` | A candidate's scores and Group A average (`null` if a Group A subject is missing) |
+| `GET /api/v1/reports/statistics` | Count and percentage per level for every subject |
+| `GET /api/v1/reports/top_students` | Top 10 Group A students |
 
-## Demo
+Example:
 
-- **Live Demo**: https://delicate-sea-8642.fly.dev/
+```bash
+curl http://localhost:3001/api/v1/students/01000001
+```
 
-## Cấu trúc dự án
+```json
+{
+  "registration_number": "01000001",
+  "math": 8.4,
+  "literature": 6.75,
+  "foreign_language": 8.0,
+  "physics": 6.0,
+  "chemistry": 5.25,
+  "biology": 5.0,
+  "history": null,
+  "geography": null,
+  "civic_education": null,
+  "foreign_language_code": "N1",
+  "group_a_average": 6.55
+}
+```
+
+Errors return `{ "error": "..." }`: status 400 for a malformed registration number, 404 when no candidate matches.
+
+## Development
+
+```bash
+bundle exec rspec                 # test suite
+bin/rubocop                       # lint
+bin/brakeman --no-pager           # security scan
+bin/importmap audit               # JS dependency audit
+bin/ci                            # all of the above
+```
+
+## Performance
+
+Statistics are computed in a single SQL query using `COUNT(*) FILTER (...)` and cached for 12 hours. The Group A ranking uses an expression index on `math + physics + chemistry`. Measured on 1 million rows:
+
+| Operation | Time |
+| --- | --- |
+| Statistics, uncached | about 0.5 s |
+| Statistics, cached | about 0 s |
+| Top 10 Group A | about 10 ms |
+| Full CSV import | about 2 min |
+
+## Project structure
 
 ```
 app/
-├── controllers/     # Controllers
-├── models/         # Models
-├── services/       # Service objects
-├── views/          # Views
-└── helpers/        # Helpers
-
-config/
-├── routes.rb       # Routing
-└── database.yml    # Database config
-
-db/
-├── migrate/        # Migrations
-└── seeds.rb        # Seed data
+├── controllers/          # Web controllers and api/v1 JSON controllers
+├── javascript/controllers/  # Stimulus controllers (search validation, statistics chart)
+├── models/student.rb     # Subjects, score levels, Group A logic
+├── serializers/          # Alba JSON serializers
+├── services/             # CsvImporterService, StatisticsService
+└── views/
+lib/tasks/scores.rake     # scores:import task
+spec/                     # RSpec suite
 ```
 
-## License
+## Deployment
 
-MIT License
+`Dockerfile` builds a production image that runs Puma behind Thruster on port 80:
+
+```bash
+docker build -t g_scores .
+docker run -d -p 80:80 -e SECRET_KEY_BASE=... -e DATABASE_URL=postgres://... g_scores
+```
+
+Production uses separate PostgreSQL databases for Solid Cache, Solid Queue and Solid Cable (`*_cache`, `*_queue`, `*_cable`). `bin/rails db:prepare` creates them on boot. A Kamal configuration template is available in `config/deploy.yml`.
