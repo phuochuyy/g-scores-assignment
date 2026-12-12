@@ -1,47 +1,59 @@
-# Production Dockerfile for G-Scores
-FROM ruby:3.4.5-slim
+# syntax=docker/dockerfile:1
+# check=error=true
 
-# Install system dependencies
+# Production image. Build and run with:
+#   docker build -t g_scores .
+#   docker run -d -p 80:80 -e SECRET_KEY_BASE=<secret> \
+#     -e DATABASE_URL=postgres://... --name g_scores g_scores
+# For local development use docker-compose.yml (Dockerfile.dev).
+
+ARG RUBY_VERSION=3.4.13
+FROM docker.io/library/ruby:$RUBY_VERSION-slim AS base
+
+WORKDIR /rails
+
+# Install base packages
 RUN apt-get update -qq && \
-    apt-get install -y build-essential libpq-dev postgresql-client curl libyaml-dev && \
-    rm -rf /var/lib/apt/lists/*
+    apt-get install --no-install-recommends -y curl libjemalloc2 libvips postgresql-client && \
+    rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
-# Set working directory
-WORKDIR /app
+ENV RAILS_ENV="production" \
+    BUNDLE_DEPLOYMENT="1" \
+    BUNDLE_PATH="/usr/local/bundle" \
+    BUNDLE_WITHOUT="development:test"
 
-# Install gems
+# Throw-away build stage to reduce size of final image
+FROM base AS build
+
+RUN apt-get update -qq && \
+    apt-get install --no-install-recommends -y build-essential git libpq-dev libyaml-dev pkg-config && \
+    rm -rf /var/lib/apt/lists /var/cache/apt/archives
+
 COPY Gemfile Gemfile.lock ./
-RUN bundle config set --local deployment 'false' && \
-    bundle config set --local without '' && \
-    bundle install
+RUN bundle install && \
+    rm -rf ~/.bundle/ "${BUNDLE_PATH}"/ruby/*/cache "${BUNDLE_PATH}"/ruby/*/bundler/gems/*/.git && \
+    bundle exec bootsnap precompile -j 1 --gemfile
 
-# Copy application code
 COPY . .
 
-# Set environment variables for production
-ENV RAILS_ENV=production
-ENV SECRET_KEY_BASE=${SECRET_KEY_BASE}
+RUN bundle exec bootsnap precompile -j 1 app/ lib/
 
-# Precompile assets during build
-RUN SECRET_KEY_BASE=dummy_key_for_build RAILS_ENV=production bundle exec rails assets:precompile
+# Precompile assets without requiring the secret RAILS_MASTER_KEY
+RUN SECRET_KEY_BASE_DUMMY=1 ./bin/rails assets:precompile
 
-# Expose port
-EXPOSE 8080
+# Final stage for app image
+FROM base
 
-# Create startup script
-RUN echo '#!/bin/bash\n\
-set -e\n\
-\n\
-echo "Starting G-Scores application..."\n\
-\n\
-# Run database migrations\n\
-echo "Running database migrations..."\n\
-RAILS_ENV=production bundle exec rails db:migrate\n\
-\n\
-# Start Rails server\n\
-echo "Starting Rails server..."\n\
-RAILS_ENV=production bundle exec rails server -b 0.0.0.0 -p 8080\n\
-' > /app/start.sh && chmod +x /app/start.sh
+RUN groupadd --system --gid 1000 rails && \
+    useradd rails --uid 1000 --gid 1000 --create-home --shell /bin/bash
+USER 1000:1000
 
-# Start Rails server
-CMD ["/app/start.sh"]
+COPY --chown=rails:rails --from=build "${BUNDLE_PATH}" "${BUNDLE_PATH}"
+COPY --chown=rails:rails --from=build /rails /rails
+
+# Entrypoint prepares the database.
+ENTRYPOINT ["/rails/bin/docker-entrypoint"]
+
+# Start server via Thruster by default, this can be overwritten at runtime
+EXPOSE 80
+CMD ["./bin/thrust", "./bin/rails", "server"]
