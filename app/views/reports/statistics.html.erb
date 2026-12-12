@@ -1,37 +1,32 @@
-<% content_for :head do %>
-  <style>
-    .subject-btn.loading {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
-    .subject-btn.loading::after {
-      content: " ⏳";
-    }
-    .subject-btn:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
-  </style>
-<% end %>
+<% content_for :title, "Score statistics – G-Scores" %>
 
 <div class="row">
-  <div class="col-12">
-    <!-- Header -->
+  <div class="col-12"
+       data-controller="statistics-chart"
+       data-statistics-chart-statistics-value="<%= @statistics.to_json %>"
+       data-statistics-chart-subject-names-value="<%= ApplicationHelper::SUBJECT_NAMES.to_json %>"
+       data-statistics-chart-level-labels-value="<%= ApplicationHelper::LEVEL_LABELS.to_json %>"
+       data-statistics-chart-level-colors-value="<%= ApplicationHelper::LEVEL_COLORS.to_json %>">
     <div class="text-center mb-4">
-      <h2 class="text-primary">Thống kê điểm thi THPT 2024</h2>
-      <p class="text-muted">Phân tích điểm thi theo 4 mức: Xuất sắc (≥8), Khá (6-8), Trung bình (4-6), Yếu (<4)</p>
+      <h1 class="h2 text-primary">2024 exam score statistics</h1>
+      <p class="text-muted">
+        Scores grouped into four levels:
+        <%= Student::SCORE_LEVELS.map { |level| level_label(level[:key]) }.to_sentence %>.
+      </p>
     </div>
 
-    <!-- Subject Selection -->
     <div class="card shadow mb-4">
       <div class="card-header">
-        <h4 class="mb-0">Chọn môn học</h4>
+        <h2 class="h4 mb-0">Choose a subject</h2>
       </div>
       <div class="card-body">
         <div class="row">
-          <% @subjects.each do |subject| %>
+          <% Student::SUBJECTS.each do |subject| %>
             <div class="col-md-3 col-sm-6 mb-2">
-              <button class="btn btn-outline-primary w-100 subject-btn" data-subject="<%= subject %>">
+              <button type="button" class="btn btn-outline-primary w-100" aria-pressed="false"
+                      data-subject="<%= subject %>"
+                      data-statistics-chart-target="button"
+                      data-action="statistics-chart#select">
                 <%= subject_name(subject) %>
               </button>
             </div>
@@ -40,169 +35,46 @@
       </div>
     </div>
 
-    <!-- Chart Container -->
-<div class="card shadow mb-4">
-  <div class="card-header">
-    <h4 class="mb-0">Biểu đồ thống kê</h4>
-  </div>
-  <div class="card-body">
-    <div style="position: relative; height: 400px; width: 100%;">
-      <canvas id="statisticsChart"></canvas>
+    <div class="card shadow mb-4">
+      <div class="card-header">
+        <h2 class="h4 mb-0">Chart</h2>
+      </div>
+      <div class="card-body">
+        <div class="chart-container">
+          <canvas data-statistics-chart-target="canvas" aria-label="Score distribution chart" role="img"></canvas>
+        </div>
+      </div>
     </div>
-  </div>
-</div>
 
-    <!-- Hidden data for JavaScript -->
-    <script type="application/json" id="statistics-data">
-      <%= raw @statistics.to_json %>
-    </script>
-
-    <!-- Simple Chart JavaScript -->
-    <script>
-      // Global chart instance
-      if (typeof window.globalChart === 'undefined') {
-        window.globalChart = null;
-      }
-      
-      function initializeChart() {
-        // Destroy existing chart first
-        if (window.globalChart) {
-          window.globalChart.destroy();
-          window.globalChart = null;
-        }
-        
-        // Get data
-        const dataElement = document.getElementById('statistics-data');
-        if (!dataElement) return;
-        
-        const statistics = JSON.parse(dataElement.textContent);
-        const canvas = document.getElementById('statisticsChart');
-        if (!canvas) return;
-        
-        // Create chart for first subject
-        const firstSubject = Object.keys(statistics)[0];
-        createChart(firstSubject);
-        
-        // Set first button active
-        const firstButton = document.querySelector(`[data-subject="${firstSubject}"]`);
-        if (firstButton) firstButton.classList.add('active');
-        
-        // Add click listeners to buttons
-        document.querySelectorAll('.subject-btn').forEach(btn => {
-          btn.addEventListener('click', function() {
-            const subject = this.dataset.subject;
-            
-            // Update active button
-            document.querySelectorAll('.subject-btn').forEach(b => b.classList.remove('active'));
-            this.classList.add('active');
-            
-            // Update chart
-            createChart(subject);
-          });
-        });
-        
-        function createChart(subject) {
-          const data = statistics[subject];
-          if (!data) return;
-          
-          // Destroy existing chart
-          if (window.globalChart) {
-            window.globalChart.destroy();
-          }
-          
-          // Create new chart
-          window.globalChart = new Chart(canvas, {
-            type: 'doughnut',
-            data: {
-              labels: ['Xuất sắc (≥8)', 'Khá (6-8)', 'Trung bình (4-6)', 'Yếu (<4)'],
-              datasets: [{
-                data: data.map(d => d.count),
-                backgroundColor: ['#28a745', '#007bff', '#ffc107', '#dc3545']
-              }]
-            },
-            options: {
-              responsive: true,
-              maintainAspectRatio: false,
-              plugins: {
-                title: {
-                  display: true,
-                  text: `Thống kê môn ${getSubjectName(subject)}`
-                }
-              }
-            }
-          });
-        }
-        
-        function getSubjectName(subject) {
-          const names = {
-            'toan': 'Toán',
-            'ngu_van': 'Ngữ văn',
-            'ngoai_ngu': 'Ngoại ngữ',
-            'vat_li': 'Vật lý',
-            'hoa_hoc': 'Hóa học',
-            'sinh_hoc': 'Sinh học',
-            'lich_su': 'Lịch sử',
-            'dia_li': 'Địa lý',
-            'gdcd': 'GDCD'
-        };
-        return names[subject] || subject;
-      }
-    }
-    
-    // Initialize on page load
-    document.addEventListener('DOMContentLoaded', initializeChart);
-    
-    // Initialize on Turbo navigation
-    document.addEventListener('turbo:load', initializeChart);
-    
-    // Cleanup on page unload
-    document.addEventListener('turbo:before-cache', function() {
-      if (window.globalChart) {
-        window.globalChart.destroy();
-        window.globalChart = null;
-      }
-    });
-    </script>
-
-
-
-    <!-- Statistics Table -->
     <div class="card shadow">
       <div class="card-header">
-        <h4 class="mb-0">Bảng thống kê chi tiết</h4>
+        <h2 class="h4 mb-0">Detailed breakdown</h2>
       </div>
       <div class="card-body">
         <div class="table-responsive">
-          <table class="table table-striped" id="statisticsTable">
+          <table class="table table-striped align-middle">
             <thead>
               <tr>
-                <th>Môn học</th>
-                <th>Xuất sắc (≥8)</th>
-                <th>Khá (6-8)</th>
-                <th>Trung bình (4-6)</th>
-                <th>Yếu (<4)</th>
-                <th>Tổng số</th>
+                <th scope="col">Subject</th>
+                <% Student::SCORE_LEVELS.each do |level| %>
+                  <th scope="col"><%= level_label(level[:key]) %></th>
+                <% end %>
+                <th scope="col">Total</th>
               </tr>
             </thead>
             <tbody>
-              <% @subjects.each do |subject| %>
+              <% Student::SUBJECTS.each do |subject| %>
                 <% stats = @statistics[subject] %>
                 <tr>
-                  <td><strong><%= subject_name(subject) %></strong></td>
-                  <% %w[excellent good average poor].each do |level| %>
-                    <% stat = stats.find { |s| s[:level] == level } %>
+                  <th scope="row"><%= subject_name(subject) %></th>
+                  <% stats.each do |stat| %>
                     <td>
-                      <span class="badge bg-<%= case level
-                                               when 'excellent' then 'success'
-                                               when 'good' then 'primary'
-                                               when 'average' then 'warning'
-                                               when 'poor' then 'danger'
-                                               end %>">
-                        <%= stat[:count] %> (<%= stat[:percentage] %>%)
+                      <span class="badge <%= level_badge_class(stat[:level]) %>">
+                        <%= number_with_delimiter(stat[:count]) %> (<%= stat[:percentage] %>%)
                       </span>
                     </td>
                   <% end %>
-                  <td><strong><%= stats.sum { |s| s[:count] } %></strong></td>
+                  <td><strong><%= number_with_delimiter(stats.sum { |stat| stat[:count] }) %></strong></td>
                 </tr>
               <% end %>
             </tbody>
@@ -211,11 +83,9 @@
       </div>
     </div>
 
-    <!-- Actions -->
     <div class="text-center mt-4">
-      <%= link_to "Trang chủ", root_path, class: "btn btn-primary me-2" %>
-      <%= link_to "Top 10 khối A", reports_top_students_path, class: "btn btn-outline-primary" %>
+      <%= link_to "Home", root_path, class: "btn btn-primary me-2" %>
+      <%= link_to "Top 10 Group A", reports_top_students_path, class: "btn btn-outline-primary" %>
     </div>
   </div>
 </div>
-

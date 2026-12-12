@@ -1,21 +1,14 @@
-# This file should ensure the existence of records required to run the application in every environment (production,
-# development, test). The code here should be idempotent so that it can be executed at any point in every environment.
-# The data can then be loaded with the bin/rails db:seed command (or created alongside the database with db:setup).
-
-# Import CSV data if not already imported
-if Student.count == 0
-  puts "Importing CSV data..."
-  # Use sample data for development
-  csv_file_path = Rails.root.join('sample_data.csv')
-
-  if File.exist?(csv_file_path)
-    importer = CsvImporterService.new(csv_file_path)
-    result = importer.import
-    puts "Import completed: #{result[:imported]} records imported, #{result[:errors]} errors"
-  else
-    puts "CSV file not found at #{csv_file_path}"
-    puts "Please ensure the dataset file is available"
-  end
+# Seeds the students table from a CSV file when it is empty.
+# The full dataset is not committed; download it to db/data/ (see README) or set CSV_PATH.
+if Student.exists?
+  puts "Students already present (#{Student.count}). Skipping seed."
 else
-  puts "Data already imported. Student count: #{Student.count}"
+  path = ENV["CSV_PATH"].presence || Rails.root.join("db/data/diem_thi_thpt_2024.csv").to_s
+
+  if File.exist?(path)
+    result = CsvImporterService.new(path, logger: ActiveSupport::Logger.new($stdout)).import
+    puts "Seed completed: #{result.imported} records imported, #{result.errors} invalid rows skipped."
+  else
+    puts "CSV file not found at #{path}. See README for how to obtain the dataset."
+  end
 end
